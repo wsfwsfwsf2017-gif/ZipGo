@@ -36,7 +36,7 @@ final class JobModel: ObservableObject {
     @Published private(set) var finderEnabled = FIFinderSyncController.isExtensionEnabled
 
     private var job: ArchiveCancellation?
-    private var selectingFolder = false
+    private var showingPicker = false
     private var showingFinderAlert = false
     private var passwordReply: CheckedContinuation<String?, Never>?
     private var passwordAnswer: String?
@@ -55,8 +55,8 @@ final class JobModel: ObservableObject {
         self.presentFinderDialog = presentFinderDialog
     }
 
-    var isBusy: Bool { job != nil || selectingFolder || dialog != nil || showingFinderAlert }
-    var isPresentingFinderUI: Bool { showingFinderAlert || (fromFinder && (selectingFolder || dialog != nil)) }
+    var isBusy: Bool { job != nil || showingPicker || dialog != nil || showingFinderAlert }
+    var isPresentingFinderUI: Bool { showingFinderAlert || (fromFinder && (showingPicker || dialog != nil)) }
 
     func refreshFinderStatus() {
         finderEnabled = FIFinderSyncController.isExtensionEnabled
@@ -71,12 +71,15 @@ final class JobModel: ObservableObject {
 
     func chooseInputs() {
         guard !isBusy else { return }
+        fromFinder = false
+        showingPicker = true
         let panel = NSOpenPanel()
         panel.message = mode == .extract ? "选择要解压的压缩包" : "选择要压缩的文件或文件夹"
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = mode == .compress
         panel.canChooseFiles = true
         panel.begin { response in
+            self.showingPicker = false
             if response == .OK { self.select(panel.urls, inferMode: false) }
         }
     }
@@ -89,7 +92,7 @@ final class JobModel: ObservableObject {
         if inferMode && mode == .extract && !archives { mode = .compress }
         if mode == .extract && !archives {
             selection = []
-            status = "请选择 ZIP、7z、RAR、TAR 或 TAR.GZ 压缩包。"
+            status = "所选文件的格式不受支持。请选择 ZIP、7z、RAR、TAR、TAR.GZ 或 TGZ 压缩包。"
             return false
         }
         selection = urls
@@ -98,7 +101,7 @@ final class JobModel: ObservableObject {
 
     func receive(_ request: FinderRequest) {
         guard !isBusy else {
-            if dialog == nil && !selectingFolder && !showingFinderAlert {
+            if dialog == nil && !showingPicker && !showingFinderAlert {
                 showFinderError("ZipGo 正在处理另一个操作", details: "当前操作结束后，可以从访达重新运行。")
             }
             return
@@ -112,7 +115,9 @@ final class JobModel: ObservableObject {
         switch request.action {
         case .extractHere, .zipHere:
             guard let folder = FinderRequest.commonParent(of: selection) else {
-                status = "请为不同文件夹的项目选择输出位置。"
+                status = request.action == .extractHere
+                    ? "所选项目位于不同文件夹，请在访达中使用「解压到…」。"
+                    : "请为不同文件夹的项目选择输出位置。"
                 showFinderError("无法处理所选项目", details: status ?? "")
                 return
             }
@@ -136,10 +141,10 @@ final class JobModel: ObservableObject {
     func chooseExtractionFolder(fromFinder: Bool = false) {
         guard !selection.isEmpty, !isBusy else { return }
         self.fromFinder = fromFinder
-        selectingFolder = true
+        showingPicker = true
         if fromFinder { activateFinderUI() }
         Self.chooseFolder(start: selection[0].deletingLastPathComponent(), prompt: "解压") { folder in
-            self.selectingFolder = false
+            self.showingPicker = false
             if let folder { self.extract(to: folder) }
         }
     }

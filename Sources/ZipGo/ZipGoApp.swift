@@ -29,17 +29,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindow: NSWindow?
     private var finderPanel: NSPanel?
     private var finishedLaunching = false
+    private var pendingOpenURLs: [URL] = []
+    private var openMainAtLaunch = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
         inbox = FinderInbox { [weak self] in self?.model.receive($0) }
         finishedLaunching = true
-        if NSApp.isActive, mainWindow == nil, !model.isPresentingFinderUI { showMainWindow() }
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs.removeAll()
+            application(NSApp, open: urls)
+        } else if openMainAtLaunch, !model.fromFinder {
+            showMainWindow()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
         model.refreshFinderStatus()
-        if finishedLaunching, mainWindow?.isVisible != true, !model.isPresentingFinderUI { showMainWindow() }
+    }
+
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        guard finishedLaunching else {
+            pendingOpenURLs.append(contentsOf: urls)
+            return
+        }
+        model.receive(FinderRequest(action: .extractHere, urls: urls))
+    }
+
+    func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        guard pendingOpenURLs.isEmpty, !model.fromFinder else { return false }
+        if finishedLaunching { showMainWindow() }
+        else { openMainAtLaunch = true }
+        return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
