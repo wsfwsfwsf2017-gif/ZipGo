@@ -1,0 +1,12 @@
+ZipGo is licensed under the MIT License.
+
+ZipGo invokes the separate 7-Zip 26.05 executable (7zz).
+7-Zip Copyright (c) 1999–2026 Igor Pavlov.
+7zz is primarily licensed under the GNU LGPL with unRAR restrictions
+and BSD notices for certain components. The upstream license, LGPL text
+and complete corresponding source archive are included in this directory.
+
+Project: https://www.7-zip.org/
+Source release: https://github.com/ip7z/7zip/releases/tag/26.05
+The executable is the ARM64 slice of the upstream macOS binary, signed
+for local execution. The 7-Zip program code has not been modified.

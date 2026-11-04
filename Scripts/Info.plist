@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>local.zipgo.app</string>
+    <key>CFBundleName</key><string>ZipGo</string>
+    <key>CFBundleExecutable</key><string>ZipGo</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.1.2</string>
+    <key>CFBundleVersion</key><string>4</string>
+    <key>CFBundleIconFile</key><string>ZipGo.icns</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDesktopFolderUsageDescription</key><string>ZipGo 需要读取你选中的桌面文件并写入压缩或解压结果。</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>ZipGo 需要读取你选中的文稿并写入压缩或解压结果。</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>ZipGo 需要读取你选中的下载文件并写入压缩或解压结果。</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>ZipGo 需要处理你在外置磁盘上选中的文件和输出位置。</string>
+</dict>
+</plist>
