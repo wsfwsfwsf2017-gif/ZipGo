@@ -19,9 +19,9 @@ enum ZipGoApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private lazy var model = JobModel(
-        bringToFront: { [weak self] in self?.showMainWindow(activate: true) },
+        bringToFront: { [weak self] in self?.showMainWindow() },
         activateFinderUI: { [weak self] in self?.activateFinderUI() },
         presentFinderDialog: { [weak self] in self?.showFinderDialog($0) }
     )
@@ -83,6 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
     private func showFinderDialog(_ dialog: JobModel.Dialog?) {
         if let finderPanel {
             finderPanel.orderOut(nil)
@@ -117,10 +121,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func activateFinderUI() {
         mainWindow?.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func showMainWindow(activate: Bool = false) {
+    private func showMainWindow() {
+        NSApp.setActivationPolicy(.regular)
         if mainWindow == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 520, height: 350),
@@ -129,12 +135,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             window.title = "ZipGo"
             window.isReleasedWhenClosed = false
+            window.delegate = self
             window.contentViewController = NSHostingController(rootView: MainView(model: model))
             window.setContentSize(NSSize(width: 520, height: 350))
             window.center()
             mainWindow = window
         }
-        if activate, !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+        if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
         mainWindow?.makeKeyAndOrderFront(nil)
     }
 
