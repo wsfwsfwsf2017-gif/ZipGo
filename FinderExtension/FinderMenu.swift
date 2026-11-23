@@ -82,6 +82,13 @@ final class FinderMenu: FIFinderSync {
 
         let app = Bundle.main.bundleURL.deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
+        // The running app watches the inbox. An additional open would send a reopen event.
+        if let identifier = Bundle(url: app)?.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: identifier).contains(where: {
+               !$0.isTerminated && $0.bundleURL?.standardizedFileURL.path == app.standardizedFileURL.path
+           }) {
+            return
+        }
         let options = NSWorkspace.OpenConfiguration()
         options.activates = false
         options.addsToRecentItems = false
