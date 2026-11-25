@@ -1,5 +1,7 @@
 import AppKit
+import DiskArbitration
 import FinderSync
+import IOKit.storage
 
 @objc(ZipGoFinderMenu)
 final class FinderMenu: FIFinderSync {
@@ -24,11 +26,27 @@ final class FinderMenu: FIFinderSync {
         let volumes = FileManager.default.mountedVolumeURLs(
             includingResourceValuesForKeys: [.volumeIsLocalKey], options: [.skipHiddenVolumes]
         ) ?? []
-        let localMounts = volumes.filter {
-            $0.path.hasPrefix("/Volumes/") &&
-                (try? $0.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true
+        let session = DASessionCreate(nil)
+        let localMounts = volumes.filter { url in
+            // Registering a disk image root replaces its native Finder sidebar icon.
+            guard url.path.hasPrefix("/Volumes/"), let session,
+                  (try? url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true
+            else { return false }
+            return Self.isFileBackedVolume(url, session: session) == false
         }
         FIFinderSyncController.default().directoryURLs = Set([URL(fileURLWithPath: "/")] + localMounts)
+    }
+
+    static func isFileBackedVolume(_ url: URL, session: DASession) -> Bool? {
+        guard let disk = DADiskCreateFromVolumePath(nil, session, url as CFURL) else { return nil }
+        let media = DADiskCopyIOMedia(disk)
+        guard media != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(media) }
+        let flags = IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+        let properties = IORegistryEntrySearchCFProperty(media, kIOServicePlane,
+            kIOPropertyProtocolCharacteristicsKey as CFString, nil, flags) as? [String: Any]
+        guard let location = properties?[kIOPropertyPhysicalInterconnectLocationKey] as? String else { return nil }
+        return location == kIOPropertyInterconnectFileKey
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {

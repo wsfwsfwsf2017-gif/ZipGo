@@ -22,6 +22,9 @@ mkdir -p "$stage"/{dmg,zip}
 /usr/bin/hdiutil verify "$directory/$name.dmg" >/dev/null
 /usr/bin/hdiutil attach -readonly -nobrowse -mountpoint "$stage/dmg" "$directory/$name.dmg" >/dev/null
 mounted=true
+xcrun swiftc Sources/ZipGoShared/FinderRequest.swift FinderExtension/FinderMenu.swift \
+    Tests/FinderVolumeCheck.swift -o "$stage/check-volume"
+"$stage/check-volume" "$stage/dmg"
 [[ "$(readlink "$stage/dmg/Applications")" == /Applications ]]
 ./Scripts/verify-app.sh "$stage/dmg/ZipGo.app"
 /usr/bin/ditto -x -k "$directory/$name.zip" "$stage/zip"
