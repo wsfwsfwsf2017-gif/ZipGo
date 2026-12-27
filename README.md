@@ -32,15 +32,20 @@ macOS 14 或更新版本，Apple Silicon Mac。
 
 - 在主窗口点击「启用访达菜单…」，在系统设置中启用 ZipGo。随后在访达选中文件或压缩包，使用右键菜单。
 - 在主窗口拖入或选择文件，即可压缩或解压。单选普通文件时，默认包名去掉最后一段扩展名，例如 `报告.pdf` 生成 `报告.zip`。
+- 访达和「打开方式」连续发起的操作会按顺序执行。点击「等待 N 项」可查看或移除任务。「跳过此包」继续处理同一批的下一包，「取消本批」保留后续任务，「停止全部」需确认。已完成的文件都会保留。退出后不会恢复队列。
 - 手动打开主窗口时，程序坞会显示 ZipGo。关闭窗口后图标自动隐藏，正在进行的任务继续执行。
 - DMG 由 macOS 挂载并显示卷图标。要解压映像里的压缩包，可将它拖进 ZipGo 主窗口，点击「解压到…」并选择可写目录。
+- 解压时保留普通隐藏文件和来源压缩包的下载隔离标记。仅清理根目录的 `.DS_Store` 文件和确认为 AppleDouble 元数据的 `__MACOSX` 目录。只读属性取决于压缩格式和目标卷。资源叉与自定义扩展属性可能丢失，完整备份请使用系统备份工具。
 - 从终端或 AI 调用以下命令。使用 `--help` 查看参数、密码输入方式和退出码。
 
 ```sh
 /Applications/ZipGo.app/Contents/Helpers/zipgo --help
 /Applications/ZipGo.app/Contents/Helpers/zipgo compress -- "报告.pdf"
+/Applications/ZipGo.app/Contents/Helpers/zipgo compress --format 7z --files-from "清单.json"
 /Applications/ZipGo.app/Contents/Helpers/zipgo extract --to "/path/to/output" -- "报告.zip"
 ```
+
+大量文件可使用 UTF-8 JSON 路径清单，例如 `["材料/报告.pdf", "材料/数据.xlsx"]`。使用 `--files-from` 时不能再传入文件参数。相对路径以命令运行目录为准，跨目录输入须用 `--to` 指定已有文件夹。命令行独立运行，密码仅通过 `--password-stdin` 从管道或重定向输入读取。
 
 ## 本地构建
 
