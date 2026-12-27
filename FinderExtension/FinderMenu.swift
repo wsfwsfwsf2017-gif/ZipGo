@@ -86,14 +86,17 @@ final class FinderMenu: FIFinderSync {
         let pending = base.appendingPathExtension("pending")
         let requestURL = base.appendingPathExtension("json")
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-            try JSONEncoder().encode(FinderRequest(action: action, urls: urls))
-                .write(to: pending, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: pending.path)
+            try FinderRequest.prepareDirectory(directory)
+            let data = try FinderRequest(action: action, urls: urls).deliveryData()
+            let fd = open(pending.path, O_CREAT | O_WRONLY | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw FinderRequest.DeliveryError.unavailable }
+            defer { unlink(pending.path) }
+            let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try file.write(contentsOf: data)
+            try file.close()
             try FileManager.default.moveItem(at: pending, to: requestURL)
         } catch {
-            try? FileManager.default.removeItem(at: pending)
+            NSSound.beep()
             NSLog("ZipGo: could not create Finder request (%ld)", (error as NSError).code)
             return
         }
@@ -113,7 +116,8 @@ final class FinderMenu: FIFinderSync {
         options.allowsRunningApplicationSubstitution = false
         NSWorkspace.shared.openApplication(at: app, configuration: options) { _, error in
             if let error {
-                try? FileManager.default.removeItem(at: requestURL)
+                unlink(requestURL.path)
+                NSSound.beep()
                 NSLog("ZipGo: could not open Finder request (%ld)", (error as NSError).code)
             }
         }
