@@ -8,13 +8,15 @@ import ZipGoShared
 private let usage = """
 Usage:
   zipgo extract [--to DIR] [--password-stdin] [--] ARCHIVE...
-  zipgo compress [--to DIR] [--format zip|7z] [--name NAME] [--password-stdin] [--] INPUT...
+  zipgo compress [--to DIR] [--format zip|7z] [--name NAME] [--password-stdin] ([--] INPUT... | --files-from FILE)
   zipgo --help
 
   --to DIR          Existing output directory. Defaults to the common source folder.
                     Required when the inputs are in different folders.
   --format          Output format for compress. Defaults to zip.
   --name NAME       Archive name before the format extension. Defaults to the Finder name.
+  --files-from FILE Read a UTF-8 JSON array of input paths instead of positional inputs.
+                    All relative paths use the caller's working directory.
   --password-stdin  Read one UTF-8 password line from redirected standard input.
                     For extract, use with a single archive.
   --                Treat the remaining arguments as paths.
@@ -46,6 +48,7 @@ private struct Command {
         var destination: URL?
         var format: ArchiveFormat?
         var name: String?
+        var list: URL?
         var readsPassword = false
         var paths: [String] = []
         while let argument = arguments.popFirst() {
@@ -68,6 +71,9 @@ private struct Command {
                     throw CLIError.usage("Provide a valid archive name for --name.")
                 }
                 name = value
+            case "--files-from" where action == .compress && list == nil:
+                let value = try Self.value(from: &arguments, for: "--files-from")
+                list = URL(fileURLWithPath: value, relativeTo: cwd).standardizedFileURL
             case "--password-stdin" where !readsPassword:
                 readsPassword = true
             case _ where argument.hasPrefix("-"):
@@ -77,8 +83,14 @@ private struct Command {
             }
         }
 
-        guard !paths.isEmpty, paths.allSatisfy({ !$0.isEmpty }) else {
-            throw CLIError.usage("Provide at least one non-empty input path.")
+        if let list {
+            guard paths.isEmpty else {
+                throw CLIError.usage("Use either --files-from or positional input paths.")
+            }
+            paths = try Self.readPaths(from: list)
+        }
+        guard !paths.isEmpty, paths.allSatisfy({ !$0.isEmpty && !$0.utf8.contains(0) }) else {
+            throw CLIError.usage("Provide at least one path. Paths cannot be empty or contain NUL.")
         }
         if readsPassword && action == .extract && paths.count != 1 {
             throw CLIError.usage("Use --password-stdin with one archive per extract command.")
@@ -102,6 +114,23 @@ private struct Command {
         self.format = format ?? .zip
         self.name = name
         self.readsPassword = readsPassword
+    }
+
+    private static func readPaths(from file: URL) throws -> [String] {
+        // Keep stdin exclusively for passwords and avoid waiting for a pipe writer.
+        let fd = open(file.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            throw CLIError.usage("--files-from requires a regular file.")
+        }
+        guard let data = try handle.readToEnd(), !data.contains(0),
+              String(data: data, encoding: .utf8) != nil,
+              let paths = try? JSONDecoder().decode([String].self, from: data) else {
+            throw CLIError.usage("--files-from requires a UTF-8 JSON array of path strings.")
+        }
+        return paths
     }
 
     private static func value(from arguments: inout ArraySlice<String>, for option: String) throws -> String {
@@ -133,6 +162,7 @@ private struct CLIError: Error, Encodable {
             case .unsupportedItem: code = "unsupported_item"
             case .duplicateName: code = "duplicate_name"
             case .outputInsideInput: code = "output_inside_input"
+            case .inputListTooLarge: code = "input_list_too_large"
             case .engineMissing: code = "engine_missing"
             case .engineFailed: code = "archive_failed"
             }
@@ -152,7 +182,7 @@ private struct CLIError: Error, Encodable {
                 code = "io_error"
             }
         }
-        return Self(code: code, message: error.localizedDescription)
+        return Self(code: code, message: ArchiveService.userMessage(for: error))
     }
 }
 

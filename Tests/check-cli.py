@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 
 cli = Path(sys.argv[1]).resolve()
@@ -40,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="zipgo-cli-") as tmp:
     link.parent.mkdir()
     link.symlink_to(cli)
 
-    def run(*args, expected=0, password=None):
+    def run(*args, expected=0, password=None, timeout=15):
         p = subprocess.run(
             [link, *args],
             cwd=source,
@@ -48,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix="zipgo-cli-") as tmp:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            timeout=15,
+            timeout=timeout,
         )
         return result(p.stdout, p.stderr, p.returncode, expected)
 
@@ -98,6 +99,59 @@ with tempfile.TemporaryDirectory(prefix="zipgo-cli-") as tmp:
     decrypted = run("extract", "--password-stdin", encrypted.name, password=password + "\n")
     assert Path(decrypted["results"][0]["output"]).read_bytes() == first.read_bytes()
     assert password not in json.dumps(decrypted, ensure_ascii=False)
+
+    # The list lives outside the working directory. Its entries use the same
+    # base as positional paths and are never interpreted as options.
+    manifest = root / "清单.json"
+    list_arg = "../清单.json"
+    manifest.write_text(json.dumps([first.name, second.name], ensure_ascii=False), encoding="utf-8")
+    listed = run("compress", "--files-from", list_arg, "--name", "清单测试", "--format", "7z",
+                 "--password-stdin", password=password + "\n")
+    assert [Path(p).resolve() for p in listed["results"][0]["inputs"]] == [first, second]
+    restored = run("extract", "--to", output, "--password-stdin", listed["results"][0]["output"],
+                   password=password + "\n")
+    for item in (first, second):
+        assert (Path(restored["results"][0]["output"]) / item.name).read_bytes() == item.read_bytes()
+    mixed = root / "另一份.txt"
+    mixed.write_text("跨目录", encoding="utf-8")
+    manifest.write_text(json.dumps([first.name, str(mixed)]), encoding="utf-8")
+    packed = run("compress", "--to", output, "--files-from", list_arg)["results"][0]
+    assert [Path(p).resolve() for p in packed["inputs"]] == [first, mixed]
+    with zipfile.ZipFile(packed["output"]) as saved:
+        assert saved.read(mixed.name) == mixed.read_bytes()
+    for args in [
+        ("compress", "--files-from", list_arg),  # Different parents require --to.
+        ("compress", "--files-from"),
+        ("compress", "--to", output, "--files-from", list_arg, "--", first.name),
+        ("compress", "--to", output, first.name, "--files-from", list_arg),
+        ("compress", "--to", output, "--files-from", list_arg, "--files-from", list_arg),
+        ("compress", "--files-from", "."),
+        ("extract", "--files-from", list_arg),
+    ]:
+        invalid = run(*args, expected=2)
+        assert invalid["results"] == [] and invalid["error"]["code"] == "invalid_arguments"
+    for data in [b"", b"{", b"42", b"[1]", b"[]", b'[""]', b'["a\\u0000b"]', b'["\xff"]']:
+        manifest.write_bytes(data)
+        invalid = run("compress", "--files-from", list_arg, expected=2)
+        assert invalid["results"] == [] and invalid["error"]["code"] == "invalid_arguments"
+
+    # More than 4096 input files used to abort Foundation.Process before any JSON was emitted.
+    many = source / "多选"
+    many.mkdir()
+    names = ["@列表.txt", "-选项.txt", "a*b?.txt", 'a"b.txt', " 前 后 ", "开发👩‍💻.md", "换\n行.txt"]
+    names.extend(f"资料-{i:04}.txt" for i in range(5000 - len(names)))
+    for name in names:
+        (many / name).write_bytes(name.encode("utf-8"))
+    relative = [str(Path(many.name) / name) for name in names]
+    manifest.write_text(json.dumps(relative[:4100], ensure_ascii=False), encoding="utf-8")
+    for count, args in [(4100, ["--files-from", list_arg]), (5000, ["--", *relative])]:
+        packed = run("compress", "--to", output, *args, timeout=60)["results"][0]
+        assert [Path(p).name for p in packed["inputs"]] == names[:count]
+        with zipfile.ZipFile(packed["output"]) as saved:
+            assert sorted(saved.namelist()) == sorted(names[:count])
+            for name in names[:count]:
+                assert saved.read(name) == name.encode("utf-8")
+        assert not list(output.glob(".zipgo-*"))
 
     # Pause the second item inside the engine so the signal test is deterministic.
     helpers = root / "test-helpers"
