@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 source Scripts/version.sh
+source Scripts/engine-version.sh
 [[ "$(uname -m)" == arm64 ]]
 engine="$(./Scripts/prepare-7zip.sh)"
 
@@ -23,7 +24,7 @@ install -m 644 LICENSE "$bundle/Contents/Resources/LICENSE"
 install -m 644 Resources/ThirdPartyNotices.txt "$bundle/Contents/Resources/ThirdPartyNotices.txt"
 install -m 644 "$engine/License.txt" "$bundle/Contents/Resources/7-Zip-License.txt"
 install -m 644 "$engine/LGPL.txt" "$bundle/Contents/Resources/7-Zip-LGPL.txt"
-install -m 644 "$engine/7z2605-src.tar.xz" "$bundle/Contents/Resources/7z2605-src.tar.xz"
+install -m 644 "$engine/$source_archive" "$bundle/Contents/Resources/$source_archive"
 install -m 644 Resources/ZipGo.icns "$bundle/Contents/Resources/ZipGo.icns"
 /usr/bin/iconutil -c iconset Resources/ZipGo.icns -o "$stage/ZipGo.iconset"
 install -m 644 "$stage/ZipGo.iconset/icon_16x16@2x.png" "$extension/Contents/Resources/ZipGoMenu.png"
