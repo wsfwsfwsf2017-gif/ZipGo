@@ -206,6 +206,19 @@ enum ArchiveChecks {
             try ArchiveService(engine: fake).extract(single, to: output, password: nil, cancellation: token)
         }
         try check(Date().timeIntervalSince(start) < 5, "A running process is cancelled promptly")
+        let full = try put("full-engine", in: root, value: """
+        #!/bin/sh
+        printf '%34000s\\nSystem ERROR:\\nerrno=28 : No space left on device\\n' warn >&2
+        exit 2
+        """)
+        try check(chmod(full.path, 0o700) == 0, "Make full volume fixture executable")
+        do {
+            _ = try ArchiveService(engine: full).extract(single, to: output, password: nil,
+                                                        cancellation: ArchiveCancellation())
+            throw CheckFailure(message: "A full disk must not publish a result")
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC) {
+            try check(ArchiveService.userMessage(for: error).contains("空间不足"), "Explain full volume")
+        }
         try checkListHandling(service: service, root: root, archives: archives, output: output)
         for code in [EROFS, ENOSPC, EACCES, ENOENT, ENAMETOOLONG, EIO] {
             let error = NSError(domain: NSPOSIXErrorDomain, code: Int(code),

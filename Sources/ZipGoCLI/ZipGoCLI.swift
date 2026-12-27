@@ -176,7 +176,8 @@ private struct CLIError: Error, Encodable {
                  (NSPOSIXErrorDomain, Int(EROFS)), (NSCocoaErrorDomain, NSFileReadNoPermissionError),
                  (NSCocoaErrorDomain, NSFileWriteNoPermissionError), (NSCocoaErrorDomain, NSFileWriteVolumeReadOnlyError):
                 code = "permission_denied"
-            case (NSPOSIXErrorDomain, Int(ENOSPC)), (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError):
+            case (NSPOSIXErrorDomain, Int(ENOSPC)), (NSPOSIXErrorDomain, Int(EDQUOT)),
+                 (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError):
                 code = "disk_full"
             default:
                 code = "io_error"

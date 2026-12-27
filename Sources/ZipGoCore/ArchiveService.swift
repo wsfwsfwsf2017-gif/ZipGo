@@ -363,8 +363,18 @@ public struct ArchiveService: Sendable {
         gzip?.waitUntilExit()
         try cancellation.check()
         guard process.terminationStatus == 0, (gzip?.terminationStatus ?? 0) == 0 else {
-            try errors.seek(toOffset: 0)
+            // The system error follows any per-file diagnostics. Read the tail so a
+            // long batch cannot hide the actual reason, without loading the whole log.
+            let length = try errors.seekToEnd()
+            try errors.seek(toOffset: length > 32_768 ? length - 32_768 : 0)
             let message = String(decoding: try errors.read(upToCount: 32_768) ?? Data(), as: UTF8.self)
+            let lines = message.split(whereSeparator: \.isNewline)
+            if lines.count >= 2, lines[lines.count - 2] == "System ERROR:",
+               let last = lines.last {
+                for code in [ENOSPC, EDQUOT, EROFS] where last.hasPrefix("errno=\(code) : ") {
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+                }
+            }
             if mayNeedPassword {
                 if password == nil, process.terminationStatus == 255, message.contains("Break signaled") {
                     throw ArchiveFailure.passwordRequired
